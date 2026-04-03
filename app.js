@@ -244,7 +244,8 @@ function updateCopy(key) {
 }
 
 function updateImage(key) {
-  heroImageEl.src = imageMap[key] || imageMap.close || '';
+  // 이미지 표시 비활성화 - p5.js 효과 최대화
+  // heroImageEl.src = imageMap[key] || imageMap.close || '';
 }
 
 function applyViewForKey(key, now = new Date()) {
@@ -286,6 +287,288 @@ function tick() {
     }
   }
 }
+
+/* ===== p5.js Stress Visualization ===== */
+let sketchInstance;
+let particles = [];
+
+// 시간대별 스트레스 프로필 (0-1 범위)
+const stressProfile = {
+  9: 0.2, // 부팅 중
+  10: 0.3, // 리듬 붙는 중
+  11: 0.6, // 집중 모드 ON
+  12: 0.4, // 점심 시간
+  13: 0.5, // 오후 첫 페이지
+  14: 0.7, // 중간 점검
+  15: 0.8, // 손맛이 사는 시간
+  16: 0.75, // 마감 레이더
+  17: 0.6, // 마지막 정리
+  18: 0.3, // 퇴근
+};
+
+// 시간대별 색상 프로필 - 각 시간을 상징하는 고유 색상
+const hourColorMap = {
+  9: { r: 255, g: 193, b: 7 }, // 밝은 노란색 - 부팅 (활기)
+  10: { r: 66, g: 165, b: 245 }, // 선명한 파란색 - 시작
+  11: { r: 25, g: 118, b: 210 }, // 짙은 파란색 - 집중
+  12: { r: 76, g: 175, b: 80 }, // 녹색 - 점심
+  13: { r: 0, g: 188, b: 212 }, // 청록색 - 오후 첫 페이지
+  14: { r: 255, g: 152, b: 0 }, // 주황색 - 중간 점검
+  15: { r: 244, g: 67, b: 54 }, // 빨간색 - 피크
+  16: { r: 211, g: 47, b: 47 }, // 진한 빨간색 - 마감
+  17: { r: 156, g: 39, b: 176 }, // 보라색 - 마지막 정리
+  18: { r: 233, g: 30, b: 99 }, // 분홍색 - 퇴근
+  close: { r: 117, g: 117, b: 117 }, // 회색 - 업무 시간 밖
+};
+
+function getHourColorFromStress(stress) {
+  // preview 모드일 때는 선택된 탭의 색상
+  if (previewKey != null) {
+    return hourColorMap[previewKey] ?? hourColorMap.close;
+  }
+  // live 모드일 때는 현재 시간의 색상
+  const now = new Date();
+  const hour = now.getHours();
+  return hourColorMap[hour] ?? hourColorMap.close;
+}
+
+function getStressLevel() {
+  // preview 모드일 때는 선택된 탭의 스트레스 적용
+  if (previewKey != null && previewKey !== 'close') {
+    return stressProfile[previewKey] ?? 0.3;
+  }
+  // live 모드일 때는 현재 시간의 스트레스 적용
+  const now = new Date();
+  const hour = now.getHours();
+  return stressProfile[hour] ?? 0.3;
+}
+
+function getStressColor(stress) {
+  // 시간대별 기본 색상을 가져와서 밝기만 변동
+  const baseColor = getHourColorFromStress(stress);
+  const brightness = 0.8 + Math.random() * 0.3; // 80% ~ 110% 밝기 변동
+
+  return {
+    r: Math.min(255, Math.floor(baseColor.r * brightness)),
+    g: Math.min(255, Math.floor(baseColor.g * brightness)),
+    b: Math.min(255, Math.floor(baseColor.b * brightness)),
+  };
+}
+
+class StressParticle {
+  constructor(x, y, stress, hour) {
+    this.x = x;
+    this.y = y;
+    // 스트레스가 높을수록 더 빠름
+    const speedMult = 0.3 + stress * 2;
+    this.vx = (Math.random() - 0.5) * 3 * speedMult;
+    this.vy = (Math.random() - 0.5) * 3 * speedMult;
+    this.life = 1;
+    this.stress = stress;
+    this.hour = hour;
+    this.rotation = Math.random() * Math.PI * 2;
+    this.rotationSpeed = (Math.random() - 0.5) * 0.3; // 회전 속도
+    // 스트레스가 높을수록 더 큼
+    this.size = 2 + stress * 8;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    const friction = 0.91 - this.stress * 0.02;
+    this.vx *= friction;
+    this.vy *= friction;
+    this.rotation += this.rotationSpeed;
+    // 빠르게 사라지기 (스트레스 무관)
+    this.life -= 0.04;
+  }
+
+  drawStar(p, x, y, size, rotation) {
+    p.push();
+    p.translate(x, y);
+    p.rotate(rotation);
+
+    const points = 5;
+    const outerRadius = size / 2;
+    const innerRadius = size / 5;
+
+    p.beginShape();
+    for (let i = 0; i < points * 2; i++) {
+      const radius = i % 2 === 0 ? outerRadius : innerRadius;
+      const angle = (i * Math.PI) / points - Math.PI / 2;
+      const vx = Math.cos(angle) * radius;
+      const vy = Math.sin(angle) * radius;
+      p.vertex(vx, vy);
+    }
+    p.endShape(p.CLOSE);
+    p.pop();
+  }
+
+  display(p) {
+    const col = getStressColor(this.stress);
+
+    // 시간대별 모양 결정
+    if (this.hour === 'close') {
+      // close: 회전하는 별 모양
+      p.fill(col.r, col.g, col.b, this.life * 150);
+      p.noStroke();
+      this.drawStar(p, this.x, this.y, this.size * 2, this.rotation);
+    } else if (this.hour === 18) {
+      // 18: 일반 네모
+      p.fill(col.r, col.g, col.b, this.life * 150);
+      p.noStroke();
+      p.rect(
+        this.x - this.size / 2,
+        this.y - this.size / 2,
+        this.size,
+        this.size,
+      );
+    } else if (Number(this.hour) >= 15 && Number(this.hour) <= 17) {
+      // 15, 16, 17: 빈 동그라미 (테두리만)
+      p.noFill();
+      p.stroke(col.r, col.g, col.b, this.life * 150);
+      p.strokeWeight(2);
+      p.ellipse(this.x, this.y, this.size);
+    } else {
+      // 9, 10, 11, 12, 13, 14: 꽉 찬 동그라미
+      p.fill(col.r, col.g, col.b, this.life * 150);
+      p.noStroke();
+      p.ellipse(this.x, this.y, this.size);
+    }
+  }
+}
+
+let particleModeBadge;
+
+const sketch = (p) => {
+  p.setup = function () {
+    const hero = document.querySelector('.hero-visual');
+    if (!hero) return;
+
+    const rect = hero.getBoundingClientRect();
+    const canvas = p.createCanvas(rect.width, rect.height);
+    canvas.style.position = 'absolute';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.pointerEvents = 'none';
+    hero.style.position = 'relative';
+    hero.appendChild(canvas.canvas);
+
+    particleModeBadge = document.createElement('div');
+    particleModeBadge.id = 'particle-mode-badge';
+    particleModeBadge.style.cssText =
+      'position:absolute; top: 8px; right: 8px; z-index: 5; background: rgba(0,0,0,0.7); color: #fff; font-size: 12px; padding: 6px 10px; border-radius: 10px; pointer-events: none; font-weight: 700;';
+    hero.appendChild(particleModeBadge);
+
+    p.background(0, 0);
+  };
+
+  p.draw = function () {
+    p.background(0, 0);
+
+    const stress = getStressLevel();
+
+    // 현재 hour 정보 가져오기
+    let currentHour = 'close';
+    if (previewKey != null) {
+      currentHour = previewKey;
+    } else {
+      const now = new Date();
+      currentHour = now.getHours();
+    }
+
+    // 마우스 주변에 입자 생성 (스트레스에 따라 달라짐)
+    const particleCount = Math.floor(1 + stress * 15);
+    for (let i = 0; i < particleCount; i++) {
+      let offsetX = 0;
+      let offsetY = 0;
+
+      // 9, 10, 11: 적당히 퍼지게 (그림판이 아닌 느낌)
+      if (Number(currentHour) >= 9 && Number(currentHour) <= 11) {
+        const spreadRange = 20 + stress * 25; // 최대 45px
+        offsetX = (Math.random() - 0.5) * spreadRange;
+        offsetY = (Math.random() - 0.5) * spreadRange;
+      }
+
+      // close: 별 모드 퍼짐 (좀 넓지만 제한)
+      if (currentHour === 'close') {
+        const spreadRange = 30 + stress * 40; // 최대 70px
+        offsetX = (Math.random() - 0.5) * spreadRange;
+        offsetY = (Math.random() - 0.5) * spreadRange;
+      }
+
+      particles.push(
+        new StressParticle(
+          p.mouseX + offsetX,
+          p.mouseY + offsetY,
+          stress,
+          currentHour,
+        ),
+      );
+    }
+
+    // 입자 업데이트 및 표시
+    particles = particles.filter((p) => p.life > 0);
+    particles.forEach((particle) => {
+      particle.update();
+      particle.display(p);
+    });
+
+    // 파티클 상태 텍스트 & 뱃지
+    const modeText =
+      currentHour === 'close'
+        ? '19: 끝'
+        : Number(currentHour) >= 9 && Number(currentHour) <= 11
+          ? '9-11: 귀찮음'
+          : Number(currentHour) >= 12 && Number(currentHour) <= 14
+            ? '12-14: 스트레스'
+            : Number(currentHour) >= 15 && Number(currentHour) <= 17
+              ? '15-17: 피크 스트레스'
+              : '18: 피곤함';
+
+    if (particleModeBadge) {
+      particleModeBadge.textContent = modeText;
+      let bgColor;
+      switch (modeText) {
+        case '9-11: 귀찮음':
+          bgColor = 'rgba(255, 183, 77, 0.9)';
+          break;
+        case '12-14: 스트레스':
+          bgColor = 'rgba(255, 99, 71, 0.95)'; // 더 붉게
+          break;
+        case '15-17: 피크 스트레스':
+          bgColor = 'rgba(183, 28, 28, 0.95)'; // 더 검붉게
+          break;
+        case '18: 피곤함':
+          bgColor = 'rgba(126, 87, 194, 0.9)';
+          break;
+        case '19: 끝':
+          bgColor = 'rgba(76, 175, 80, 0.9)';
+          break;
+        default:
+          bgColor = 'rgba(0, 0, 0, 0.7)';
+      }
+      particleModeBadge.style.background = bgColor;
+    }
+
+    // (텍스트 겹침 방지) 더 이상 p5 캔버스에 모드 텍스트를 그리지 않습니다.
+
+    // 스트레스 정보 표시를 껐습니다: 오른쪽 배지로 대체됨
+  };
+
+  p.windowResized = function () {
+    const hero = document.querySelector('.hero-visual');
+    if (!hero && p.width > 0) {
+      p.resizeCanvas(p.width, p.height);
+    } else if (hero) {
+      const rect = hero.getBoundingClientRect();
+      p.resizeCanvas(rect.width, rect.height);
+    }
+  };
+};
+
+// p5.js 스케치 초기화
+new p5(sketch);
 
 /* init */
 buildTabs();
