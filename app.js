@@ -291,6 +291,8 @@ function tick() {
 /* ===== p5.js Stress Visualization ===== */
 let sketchInstance;
 let particles = [];
+let particleZone = null;
+let resizeObserver = null;
 
 // 시간대별 스트레스 프로필 (0-1 범위)
 const stressProfile = {
@@ -446,10 +448,10 @@ const sketch = (p) => {
     if (!hero) return;
 
     const rect = hero.getBoundingClientRect();
-    const canvas = p.createCanvas(rect.width, rect.height);
+    const canvas = p.createCanvas(rect.width - 18, rect.height);
     canvas.style.position = 'absolute';
     canvas.style.top = '0';
-    canvas.style.left = '0';
+    canvas.style.left = '18px';
     canvas.style.pointerEvents = 'none';
     hero.style.position = 'relative';
     hero.appendChild(canvas.canvas);
@@ -466,6 +468,27 @@ const sketch = (p) => {
   p.draw = function () {
     p.background(0, 0);
 
+    // particleZone 계산 (캔버스 크기에 맞춰)
+    if (particleZone === null) {
+      const hero = document.querySelector('.hero-visual');
+      if (hero) {
+        const rect = hero.getBoundingClientRect();
+        particleZone = {
+          x: 0,
+          y: 0,
+          width: rect.width,
+          height: rect.height,
+        };
+      } else {
+        particleZone = {
+          x: 0,
+          y: 0,
+          width: p.width,
+          height: p.height,
+        };
+      }
+    }
+
     const stress = getStressLevel();
 
     // 현재 hour 정보 가져오기
@@ -477,34 +500,47 @@ const sketch = (p) => {
       currentHour = now.getHours();
     }
 
-    // 마우스 주변에 입자 생성 (스트레스에 따라 달라짐)
+    // 마우스 주변에 입자 생성 (스트레스에 따라 달라짐) - particleZone 내에서만
     const particleCount = Math.floor(1 + stress * 15);
-    for (let i = 0; i < particleCount; i++) {
-      let offsetX = 0;
-      let offsetY = 0;
+    if (
+      particleZone &&
+      p.mouseX >= particleZone.x &&
+      p.mouseX <= particleZone.x + particleZone.width &&
+      p.mouseY >= particleZone.y &&
+      p.mouseY <= particleZone.y + particleZone.height
+    ) {
+      for (let i = 0; i < particleCount; i++) {
+        let offsetX = 0;
+        let offsetY = 0;
 
-      // 9, 10, 11: 적당히 퍼지게 (그림판이 아닌 느낌)
-      if (Number(currentHour) >= 9 && Number(currentHour) <= 11) {
-        const spreadRange = 20 + stress * 25; // 최대 45px
-        offsetX = (Math.random() - 0.5) * spreadRange;
-        offsetY = (Math.random() - 0.5) * spreadRange;
+        // 9, 10, 11: 적당히 퍼지게 (그림판이 아닌 느낌)
+        if (Number(currentHour) >= 9 && Number(currentHour) <= 11) {
+          const spreadRange = 20 + stress * 25; // 최대 45px
+          offsetX = (Math.random() - 0.5) * spreadRange;
+          offsetY = (Math.random() - 0.5) * spreadRange;
+        }
+
+        // close: 별 모드 퍼짐 (좀 넓지만 제한)
+        if (currentHour === 'close') {
+          const spreadRange = 30 + stress * 40; // 최대 70px
+          offsetX = (Math.random() - 0.5) * spreadRange;
+          offsetY = (Math.random() - 0.5) * spreadRange;
+        }
+
+        // particleZone 내에 있도록 위치 제한
+        let finalX = p.mouseX + offsetX;
+        let finalY = p.mouseY + offsetY;
+        finalX = Math.max(
+          particleZone.x,
+          Math.min(particleZone.x + particleZone.width, finalX),
+        );
+        finalY = Math.max(
+          particleZone.y,
+          Math.min(particleZone.y + particleZone.height, finalY),
+        );
+
+        particles.push(new StressParticle(finalX, finalY, stress, currentHour));
       }
-
-      // close: 별 모드 퍼짐 (좀 넓지만 제한)
-      if (currentHour === 'close') {
-        const spreadRange = 30 + stress * 40; // 최대 70px
-        offsetX = (Math.random() - 0.5) * spreadRange;
-        offsetY = (Math.random() - 0.5) * spreadRange;
-      }
-
-      particles.push(
-        new StressParticle(
-          p.mouseX + offsetX,
-          p.mouseY + offsetY,
-          stress,
-          currentHour,
-        ),
-      );
     }
 
     // 입자 업데이트 및 표시
@@ -557,15 +593,35 @@ const sketch = (p) => {
   };
 
   p.windowResized = function () {
+    // ResizeObserver가 particleZone을 처리하므로 canvas만 리사이즈
     const hero = document.querySelector('.hero-visual');
-    if (!hero && p.width > 0) {
-      p.resizeCanvas(p.width, p.height);
-    } else if (hero) {
+    if (hero) {
       const rect = hero.getBoundingClientRect();
       p.resizeCanvas(rect.width, rect.height);
     }
   };
 };
+
+// ResizeObserver로 hero-visual 크기 변화 감지
+const heroElement = document.querySelector('.hero-visual');
+if (heroElement && window.ResizeObserver) {
+  resizeObserver = new ResizeObserver((entries) => {
+    for (let entry of entries) {
+      const rect = entry.contentRect;
+      particleZone = {
+        x: 0,
+        y: 0,
+        width: rect.width,
+        height: rect.height,
+      };
+      // canvas도 리사이즈
+      if (sketchInstance) {
+        sketchInstance.resizeCanvas(rect.width, rect.height);
+      }
+    }
+  });
+  resizeObserver.observe(heroElement);
+}
 
 // p5.js 스케치 초기화
 new p5(sketch);

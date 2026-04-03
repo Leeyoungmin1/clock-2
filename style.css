@@ -373,6 +373,21 @@ body {
   .mission {
     margin-top: 18px;
   }
+
+  /* progressWrap 반응형 조정 */
+  .progressTop {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .progressLabel {
+    font-size: 11px;
+  }
+
+  .progressValue {
+    font-size: 11px;
+  }
 }
 
 /* 현재 초가 차오르는 칸 강조 */
