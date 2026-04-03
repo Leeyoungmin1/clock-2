@@ -462,6 +462,13 @@ const sketch = (p) => {
       'position:absolute; top: 8px; right: 8px; z-index: 5; background: rgba(0,0,0,0.7); color: #fff; font-size: 12px; padding: 6px 10px; border-radius: 10px; pointer-events: none; font-weight: 700;';
     hero.appendChild(particleModeBadge);
 
+    const emotionText = document.createElement('div');
+    emotionText.id = 'emotion-text';
+    emotionText.textContent = '지금의 감정을 그려보세요';
+    emotionText.style.cssText =
+      'position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10; color: #fff; font-size: 24px; font-weight: 700; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); pointer-events: none;';
+    hero.appendChild(emotionText);
+
     p.background(0, 0);
   };
 
